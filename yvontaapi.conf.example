@@ -1,0 +1,54 @@
+# Yvonta API - example configuration.
+# Copy to yvontaapi.conf and fill in. Every value here can also be
+# set from the environment as YVONTA_<KEY> in capitals
+# (YVONTA_DBHOST, YVONTA_DBPASS, YVONTA_MOLLIEAPIKEY, ...), which
+# is the preferred place for secrets. Placeholder values only -
+# never commit a filled-in file.
+
+port=8080
+
+# MariaDB (schema: schema/yvontaapi.sql). The app user needs only
+# SELECT/INSERT/UPDATE/DELETE on the yvontaapi schema.
+dbhost=127.0.0.1
+dbport=3306
+dbuser=yvontaapi
+dbpass=CHANGE-ME
+dbname=yvontaapi
+dbpool=8
+
+# Mollie (https://www.mollie.com, dashboard -> Developers -> API keys).
+# Leave empty to disable purchases. mollietestmode=1 replaces Mollie
+# with a local test double (payments count as paid on webhook) -
+# local development only, never in production.
+mollieapikey=test_CHANGE-ME
+publicbaseurl=https://yvonta.net
+mollietestmode=0
+
+# Free sandbox test credits granted once per maintainer when the
+# first sandbox Api-Token is created.
+sandboxgrant=1000
+
+# Sanity cap on units in a single usage report.
+maxunitsperreport=10000000
+
+# Maintainer signup is manual in v1 (yvontaapi --create-maintainer).
+# Set to 1 only if register may create maintainer accounts.
+allowmaintainerregister=0
+
+# Credit packs: 1 credit = 1 eurocent, so the price in cents
+# equals the credits. pack.<name>=<credits>
+pack.small=1000
+pack.medium=5500
+pack.large=12000
+
+# Per-stage usage prices in credits: price.<stage>=<num>/<den>
+# means one unit costs num/den credits (rounded up, minimum 1).
+# Units: stt = seconds, llm = tokens in+out, tts = characters,
+# voiceclone = created voices. PLACEHOLDERS - Dirk fills these in.
+price.stt=1/10
+price.llm=1/100
+price.tts=1/100
+price.voiceclone=500/1
+price.avatar=0/1
+price.hosting=0/1
+price.other=1/100
