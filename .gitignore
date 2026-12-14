@@ -53,3 +53,13 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# releses 
+/release-*
+
+# deb
+*.deb
+
+#build
+/build
+/build-*
