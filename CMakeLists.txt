@@ -32,6 +32,8 @@ add_executable(yvontaapi
     src/credits.c
     src/jsonrpc.c
     src/httpserver.c
+    src/linkedlist.c
+    src/commons.c
 )
 
 target_include_directories(yvontaapi PRIVATE
