@@ -56,7 +56,7 @@ cookie next to it. The result convention is EgoLink's:
 `result {code, message, data}`, success is `code == 0`.
 
 Proven methods: `register`, `login`, `logout`, `isloggedin`,
-`balance`, `userstats`, `presona` (spelling is protocol).
+`balance`, `userstats`, `persona`.
 
 Finishing-work methods: `apitokencreate`, `apitokenlist`,
 `apitokenrevoke`, `useridissue`, `useridrevoke`, `userresolve`
@@ -83,10 +83,13 @@ payment status is verified with Mollie server-side.
 ## Credits in short
 
 1 credit = €0.01, packs and per-stage prices in the config
-file, credits never expire. Brains reports LLM usage, Axon
-reports STT/TTS usage; each report debits the maintainer
-behind the reporter's Api-Token. Sandbox Api-Tokens grant free
-test credits once per maintainer (config `sandboxgrant`).
+file, credits never expire. Brains reports LLM usage and
+embedding usage (stage `embedding`, its own price line -
+Brains design v2 decision 5; reported by Brains only, never
+by Axon), Axon reports STT/TTS usage; each report debits the
+maintainer behind the reporter's Api-Token. Sandbox
+Api-Tokens grant free test credits once per maintainer
+(config `sandboxgrant`).
 
 ## Choices where the design was open
 

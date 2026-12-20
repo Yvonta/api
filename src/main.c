@@ -48,25 +48,6 @@ static const char *arg_value(int argc, char **argv, const char *name)
     return NULL;
 }
 
-int logfun(char *msg)
-{
-  struct timespec ts;
-
-  clock_gettime(CLOCK_REALTIME, &ts);
-
-  struct tm *tminfo = localtime(&ts.tv_sec);
-
-  char timebuf[32];
-  strftime(timebuf, sizeof(timebuf), "[%Y-%m-%d %H:%M:%S", tminfo);
-
-  int subsec = (int)(ts.tv_nsec / 100000);
-
-  printf("%s:%04d] ", timebuf, subsec);
-  printf("%s\n", msg);
-  fflush(stdout);
-  return 0;
-}
-
 /* The bootstrap companion of --create-maintainer: the first
  * Api-Token of a maintainer is issued by hand on the server
  * console (v1 has no self-service dashboard yet), exactly like
@@ -209,14 +190,14 @@ int main(int argc, char **argv)
         return rc;
     }
 
-    LOG_CREATE(FALSE, FALSE, FALSE, logfun);
+    LOG *log = LOG_CREATE();
     UTIL *util = UTIL_CREATE();
     DATABASE *db = DATABASE_CREATE(config);
     if (!db)
     {
         E("main: database unavailable, exiting");
         UTIL_DESTROY(util);
-        LOG_DESTROY();
+        LOG_DESTROY(log);
         CONFIG_DESTROY(config);
         return 1;
     }
@@ -252,7 +233,7 @@ int main(int argc, char **argv)
     USER_DESTROY(user);
     DATABASE_DESTROY(db);
     UTIL_DESTROY(util);
-    LOG_DESTROY();
+    LOG_DESTROY(log);
     CONFIG_DESTROY(config);
     return 0;
 }

@@ -55,18 +55,34 @@ static void apply(CONFIG *v, const char *key, const char *value)
     }
     else if (strncmp(key, "price.", 6) == 0)
     {
-        /* price.<stage> = <number>/<denom> credits per unit */
-        if (v->pricecount < CONFIG_MAX_STAGES)
+        /* price.<stage> = <number>/<denom> credits per unit.
+         * A stage that already has a price (the defaults, or
+         * an earlier line) is REPLACED, not appended: a second
+         * entry under the same stage name would never be
+         * reached, because CONFIG_PRICEFOR returns the first
+         * match - a config line that silently does nothing is
+         * worse than one that errors. */
+        char buffer[128];
+        copy_str(buffer, (int)sizeof(buffer), value);
+        char *slash = strchr(buffer, '/');
+        long long number = strtoll(buffer, NULL, 10);
+        long long denom = slash ? strtoll(slash + 1, NULL, 10) : 1;
+        if (denom <= 0) denom = 1;
+        CONFIG_PRICE *price = NULL;
+        for (int i = 0; i < v->pricecount; i++)
         {
-            CONFIG_PRICE *price = &v->prices[v->pricecount];
-            char buffer[128];
-            copy_str(buffer, (int)sizeof(buffer), value);
-            char *slash = strchr(buffer, '/');
+            if (strcmp(v->prices[i].stage, key + 6) == 0) price = &v->prices[i];
+        }
+        if (!price && v->pricecount < CONFIG_MAX_STAGES)
+        {
+            price = &v->prices[v->pricecount];
             copy_str(price->stage, (int)sizeof(price->stage), key + 6);
-            price->pricenumber = strtoll(buffer, NULL, 10);
-            price->pricedenom = slash ? strtoll(slash + 1, NULL, 10) : 1;
-            if (price->pricedenom <= 0) price->pricedenom = 1;
             v->pricecount++;
+        }
+        if (price)
+        {
+            price->pricenumber = number;
+            price->pricedenom = denom;
         }
     }
 }
@@ -111,17 +127,19 @@ CONFIG *CONFIG_CREATE(const char *path)
     }
     v->packcount = 3;
 
-    /* default placeholder prices (Dirk fills in, design 8.3) */
-    const char *stages[7] = {"stt", "llm", "tts", "voiceclone", "avatar", "hosting", "other"};
-    long long numbers[7] = {1, 1, 1, 500, 0, 0, 1};
-    long long denoms[7] = {10, 100, 100, 1, 1, 1, 100};
-    for (int i = 0; i < 7; i++)
+    /* default placeholder prices (Dirk fills in, design 8.3);
+     * embedding defaults to free - its own tariff line exists
+     * (Brains design v2 decision 5), Dirk prices it in config */
+    const char *stages[8] = {"stt", "llm", "tts", "voiceclone", "avatar", "hosting", "other", "embedding"};
+    long long numbers[8] = {1, 1, 1, 500, 0, 0, 1, 0};
+    long long denoms[8] = {10, 100, 100, 1, 1, 1, 100, 1};
+    for (int i = 0; i < 8; i++)
     {
         copy_str(v->prices[i].stage, (int)sizeof(v->prices[i].stage), stages[i]);
         v->prices[i].pricenumber = numbers[i];
         v->prices[i].pricedenom = denoms[i];
     }
-    v->pricecount = 7;
+    v->pricecount = 8;
 
     /* config file: key=value lines, # starts a comment */
     if (path)

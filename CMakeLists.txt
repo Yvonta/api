@@ -4,12 +4,13 @@ project(yvontaapi C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(CURL REQUIRED libcurl)
-
+# Dependencies (Debian/Ubuntu packages):
+#   libmariadb-dev libmicrohttpd-dev libcjson-dev
+#   libcurl4-openssl-dev libssl-dev libargon2-dev
 find_library(MARIADB_LIB NAMES mariadb mariadbclient REQUIRED)
 find_library(MICROHTTPD_LIB NAMES microhttpd REQUIRED)
 find_library(CJSON_LIB NAMES cjson REQUIRED)
+find_library(CURL_LIB NAMES curl REQUIRED)
 find_library(CRYPTO_LIB NAMES crypto REQUIRED)
 find_library(ARGON2_LIB NAMES argon2 REQUIRED)
 
@@ -32,17 +33,12 @@ add_executable(yvontaapi
     src/credits.c
     src/jsonrpc.c
     src/httpserver.c
-    src/linkedlist.c
-    src/commons.c
 )
 
-target_include_directories(yvontaapi PRIVATE
-    src ${MARIADB_INCLUDE_DIR} ${CJSON_INCLUDE_DIR} ${CURL_INCLUDE_DIRS})
-target_link_directories(yvontaapi PRIVATE ${CURL_LIBRARY_DIRS})
+target_include_directories(yvontaapi PRIVATE src ${MARIADB_INCLUDE_DIR} ${CJSON_INCLUDE_DIR})
 target_link_libraries(yvontaapi PRIVATE
-    ${MARIADB_LIB} ${MICROHTTPD_LIB} ${CJSON_LIB}
-    ${CURL_STATIC_LIBRARIES}
-    ${CRYPTO_LIB} ${ARGON2_LIB} pthread m z ssl)
+    ${MARIADB_LIB} ${MICROHTTPD_LIB} ${CJSON_LIB} ${CURL_LIB}
+    ${CRYPTO_LIB} ${ARGON2_LIB} pthread m)
 target_compile_options(yvontaapi PRIVATE -g -Wall -Wextra)
 
 install(TARGETS yvontaapi RUNTIME DESTINATION bin)

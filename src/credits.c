@@ -225,8 +225,10 @@ int CREDITS_LEDGERLIST(CREDITS *v, TOKENAUTH *auth, cJSON *params, cJSON **data,
 
 static int stage_ok(const char *stage)
 {
-    const char *stages[7] = {"stt", "llm", "tts", "voiceclone", "avatar", "hosting", "other"};
-    for (int i = 0; i < 7; i++) if (strcmp(stage, stages[i]) == 0) return 1;
+    /* embedding is Brains-only (design v2 decision 5: its own
+     * tariff, never folded into llm; Axon never reports it) */
+    const char *stages[8] = {"stt", "llm", "tts", "voiceclone", "avatar", "hosting", "other", "embedding"};
+    for (int i = 0; i < 8; i++) if (strcmp(stage, stages[i]) == 0) return 1;
     return 0;
 }
 
@@ -328,6 +330,39 @@ int CREDITS_USAGEREPORT(CREDITS *v, TOKENAUTH *auth, cJSON *params, cJSON **data
     snprintf(cloneidtext, sizeof(cloneidtext), "%lld", cloneid);
 
     DATABASE_BEGIN(v->db, conn);
+    /* the lock comes FIRST, before the idempotency insert
+     * (race found by the Brains step-4 suite, 2026-12-20):
+     * the insert takes a foreign-key share lock on this same
+     * maintainer row, so insert-then-lock let two concurrent
+     * reports deadlock on the share-to-exclusive upgrade -
+     * and the deadlock victim's failed balance read was
+     * ignored, so it went on with a phantom balance of 0 and
+     * wrote 0 back, zeroing the maintainer. Locked first,
+     * concurrent reports for one maintainer queue here, the
+     * idempotency insert below sits inside the same lock (two
+     * simultaneous reports with one requestid also resolve to
+     * exactly one debit), and the unique key on
+     * usagereports.requestid (schema uqrequestid) stays the
+     * backstop. A failed lock read aborts the report: the
+     * balance is never guessed. */
+    const char *bparams[1] = {maintainertext};
+    char balancetext[32] = "0";
+    if (DATABASE_CELL(v->db, conn,
+            "SELECT balancecredits FROM users WHERE id = ? AND type = 'maintainer' FOR UPDATE",
+            1, bparams, NULL, balancetext, (int)sizeof(balancetext)) != 0)
+    {
+        DATABASE_ROLLBACK(v->db, conn);
+        DATABASE_RELEASE(v->db, conn);
+        return fail(message, message_size, 1500, "could not lock the maintainer balance");
+    }
+    long long balance = strtoll(balancetext, NULL, 10);
+    /* the debit, capped so the balance never goes negative */
+    long long charged = price < balance ? price : balance;
+    long long newbalance = balance - charged;
+    char chargedtext[32];
+    char newbalancetext[32];
+    snprintf(chargedtext, sizeof(chargedtext), "%lld", charged);
+    snprintf(newbalancetext, sizeof(newbalancetext), "%lld", newbalance);
     /* idempotency gate: the unique requestid (datamodel 4.3) */
     const char *iparams[9] = {requestid, maintainertext, apitokenidtext,
                               cloneidtext, stage, route, unitstext,
@@ -363,25 +398,23 @@ int CREDITS_USAGEREPORT(CREDITS *v, TOKENAUTH *auth, cJSON *params, cJSON **data
         return fail(message, message_size, 1500, "could not record usage report");
     }
 
-    /* debit, capped so the balance never goes negative */
-    const char *bparams[1] = {maintainertext};
-    char balancetext[32] = "0";
-    DATABASE_CELL(v->db, conn,
-        "SELECT balancecredits FROM users WHERE id = ? AND type = 'maintainer' FOR UPDATE",
-        1, bparams, NULL, balancetext, (int)sizeof(balancetext));
-    long long balance = strtoll(balancetext, NULL, 10);
-    long long charged = price < balance ? price : balance;
-    long long newbalance = balance - charged;
-    char chargedtext[32];
-    char newbalancetext[32];
-    snprintf(chargedtext, sizeof(chargedtext), "%lld", charged);
-    snprintf(newbalancetext, sizeof(newbalancetext), "%lld", newbalance);
-    DATABASE_EXEC(v->db, conn,
-        "UPDATE users SET balancecredits = ? WHERE id = ?",
-        2, (const char *[]){newbalancetext, maintainertext}, NULL);
-    DATABASE_EXEC(v->db, conn,
-        "UPDATE usagereports SET creditscharged = ? WHERE requestid = ?",
-        2, (const char *[]){chargedtext, requestid}, NULL);
+    /* one atomic in-place debit under the row lock: the
+     * database subtracts, no computed balance is written back */
+    rc = DATABASE_EXEC(v->db, conn,
+        "UPDATE users SET balancecredits = balancecredits - ? WHERE id = ? AND type = 'maintainer'",
+        2, (const char *[]){chargedtext, maintainertext}, NULL);
+    if (rc == 0)
+    {
+        rc = DATABASE_EXEC(v->db, conn,
+            "UPDATE usagereports SET creditscharged = ? WHERE requestid = ?",
+            2, (const char *[]){chargedtext, requestid}, NULL);
+    }
+    if (rc != 0)
+    {
+        DATABASE_ROLLBACK(v->db, conn);
+        DATABASE_RELEASE(v->db, conn);
+        return fail(message, message_size, 1500, "could not debit the balance");
+    }
     const char *lparams[10] = {maintainertext, chargedtext, newbalancetext, apitokenidtext,
                                cloneidtext, stage, route, unitstext, requestid, NULL};
     int lisnull[10] = {0, 0, 0, 0, cloneid > 0 ? 0 : 1, 0, 0, 0, 0, 1};

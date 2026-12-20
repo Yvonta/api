@@ -103,7 +103,7 @@ char *JSONRPC_HANDLE(JSONRPC *v, const char *body, const char *apitoken,
     else if (strcmp(method, "isloggedin") == 0) { module = v->user; handler = (HANDLER)USER_ISLOGGEDIN; }
     else if (strcmp(method, "balance") == 0) { module = v->user; handler = (HANDLER)USER_BALANCE; }
     else if (strcmp(method, "userstats") == 0) { module = v->user; handler = (HANDLER)USER_USERSTATS; }
-    else if (strcmp(method, "presona") == 0) { module = v->user; handler = (HANDLER)USER_PRESONA; }
+    else if (strcmp(method, "persona") == 0) { module = v->user; handler = (HANDLER)USER_PERSONA; }
     else if (strcmp(method, "apitokencreate") == 0) { module = v->token; handler = (HANDLER)TOKEN_APITOKENCREATE; }
     else if (strcmp(method, "apitokenlist") == 0) { module = v->token; handler = (HANDLER)TOKEN_APITOKENLIST; }
     else if (strcmp(method, "apitokenrevoke") == 0) { module = v->token; handler = (HANDLER)TOKEN_APITOKENREVOKE; }

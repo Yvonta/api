@@ -1,23 +1,20 @@
 #pragma once
 
-#include <stdlib.h>
-#include <stdio.h>
-#include <stdarg.h>
-#include <stdint.h>
-#include <string.h>
-#include <signal.h>
-#include <time.h>
-#include <libwebsockets.h>
+/*
+ * log - stderr logging in the shape of Axon's log.h: one global
+ * instance, messages through the E(...) macro. Only internal
+ * numeric ids are ever logged here - never credentials, tokens
+ * or session ids (design 2.4: never logged, anywhere).
+ */
 
-#include "config.h"
-#include "commons.h"
-#include "linkedlist.h"
+typedef struct {
+    int dummy;
+} LOG;
 
-#define LOG_MAX_PATH 1024
+extern LOG *logmain;
 
-#define E(...) LOG_MSG(__VA_ARGS__)
+#define E(...) LOG_MSG(logmain, __VA_ARGS__)
 
-CRESULT LOG_CREATE(BOOL write, BOOL mem, BOOL std, int (*logfuncptr)(char *));
-void LOG_DESTROY();
-CRESULT LOG_MSG(const char *fmt, ...);
-CRESULT LOG_POLL(char *outbuffer, int maxsize);
+LOG *LOG_CREATE(void);
+void LOG_DESTROY(LOG *v);
+void LOG_MSG(LOG *v, const char *format, ...);

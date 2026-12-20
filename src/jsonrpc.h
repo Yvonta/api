@@ -11,7 +11,7 @@
  * sessionid arrives as a cookie - and handlers receive the
  * filled TOKENAUTH. Method names are the proven ones
  * (register, login, logout, isloggedin, balance, userstats,
- * presona - spelling is protocol) plus the finishing-work
+ * persona) plus the finishing-work
  * methods of design 3.2/5/8 (userresolve, clonecreate, ...).
  */
 

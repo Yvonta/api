@@ -267,7 +267,7 @@ int USER_USERSTATS(USER *v, TOKENAUTH *auth, cJSON *params, cJSON **data, char *
     return 0;
 }
 
-int USER_PRESONA(USER *v, TOKENAUTH *auth, cJSON *params, cJSON **data, char *message, int message_size)
+int USER_PERSONA(USER *v, TOKENAUTH *auth, cJSON *params, cJSON **data, char *message, int message_size)
 {
     if (auth->apitokenid == 0) return fail(message, message_size, 1401, "missing or invalid Api-Token");
     const char *name = pstr(params, "name");
@@ -287,7 +287,7 @@ int USER_PRESONA(USER *v, TOKENAUTH *auth, cJSON *params, cJSON **data, char *me
     if (rows->rows == 0)
     {
         DATABASE_ROWSFREE(v->db, rows);
-        return fail(message, message_size, 1404, "presona not found");
+        return fail(message, message_size, 1404, "persona not found");
     }
     *data = cJSON_CreateObject();
     cJSON_AddStringToObject(*data, "owner", rows->cells[0][0]);

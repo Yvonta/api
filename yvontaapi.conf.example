@@ -44,7 +44,9 @@ pack.large=12000
 # Per-stage usage prices in credits: price.<stage>=<num>/<den>
 # means one unit costs num/den credits (rounded up, minimum 1).
 # Units: stt = seconds, llm = tokens in+out, tts = characters,
-# voiceclone = created voices. PLACEHOLDERS - Dirk fills these in.
+# voiceclone = created voices, embedding = embedded tokens
+# (reported by Brains only, its own tariff - Brains design v2
+# decision 5). PLACEHOLDERS - Dirk fills these in.
 price.stt=1/10
 price.llm=1/100
 price.tts=1/100
@@ -52,3 +54,4 @@ price.voiceclone=500/1
 price.avatar=0/1
 price.hosting=0/1
 price.other=1/100
+price.embedding=0/1

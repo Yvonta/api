@@ -18,7 +18,7 @@
  */
 
 #define CONFIG_MAX_PACKS 16
-#define CONFIG_MAX_STAGES 8
+#define CONFIG_MAX_STAGES 16
 
 typedef struct {
     char name[64];

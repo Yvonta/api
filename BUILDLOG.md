@@ -95,3 +95,151 @@ nothing is pushed anywhere.
   load/concurrency beyond the 8-connection pool smoke level,
   and the nightly jobs of datamodel §5 (authfail purge, ledger
   drift check) - those are operations, not endpoints.
+
+## Follow-up 2026-12-20: embedding usage stage (Brains v2 decision 5)
+
+Dirk decided 2026-12-16 that embedding usage gets its OWN
+tariff, not folded into stage=llm. Built now, ahead of Brains'
+hybrid-retrieval step:
+
+- `usagereport` accepts stage `embedding` (credits.c stage
+  list). Every existing rule applies unchanged: Api-Token +
+  reporter userid auth, requestid idempotency, 24-hour late
+  window, debit capped so the balance never goes negative,
+  append-only ledger row carrying the stage. Stage discipline
+  is unchanged: embedding is reported by Brains only; Axon
+  never sends it (nothing server-side can enforce who holds
+  the token - the discipline lives in the reporters, as with
+  llm/stt today).
+- Own price line, same mechanism as every stage:
+  `price.embedding=<num>/<den>` in the config, default price
+  0/1 (free placeholder; Dirk prices it). Units are embedded
+  tokens, like llm units.
+- Schema: 'embedding' appended to the stage ENUM of
+  `usagereports` and `creditledger` (appended at the end, so
+  existing ENUM values keep their meaning). Dirk's running
+  database needs the one-time migration:
+    ALTER TABLE usagereports MODIFY stage
+      ENUM('stt','llm','tts','voiceclone','avatar','hosting',
+      'other','embedding') NOT NULL;
+    ALTER TABLE creditledger MODIFY stage
+      ENUM('stt','llm','tts','voiceclone','avatar','hosting',
+      'other','embedding') NULL;
+- Defect found and fixed on the way (config.c): a
+  `price.<stage>` config line used to APPEND a second entry
+  under the same stage name, and CONFIG_PRICEFOR returns the
+  first match - so a price set in the config file silently
+  never took effect (the shipped example values equal the
+  defaults, which is why nobody noticed). A price line now
+  REPLACES the existing entry for its stage, as the example
+  config always promised. CONFIG_MAX_STAGES 8 -> 16 so the
+  price table is not exhausted by the eighth default stage.
+
+## Tests (2026-12-20)
+
+- New `tests/test_api.py` (stdlib only): the real binary
+  against a real MariaDB, bootstrapped maintainer/token/clone
+  through the API's own calls. 15/15 passed: balance, llm
+  report + duplicate, stt report, embedding report at
+  price.embedding=1/10 (250 units -> 25 credits), embedding
+  duplicate (no second debit), llm-vs-embedding price
+  independence (same 250 units: 3 vs 25 credits), ledger row
+  under stage=embedding, unknown stage refused, embedding
+  report outside the 24h window refused, inside accepted,
+  missing Api-Token refused, debit capped at a 5-credit
+  balance (never negative), and - after a restart without a
+  price.embedding line - the default price 0 records the
+  report and charges nothing.
+- The original build's 41 ad-hoc curl checks were never saved
+  into this tree, so there was nothing to re-run verbatim;
+  tests/test_api.py is the rebuilt equivalent for the credits
+  surface. As a consumer-side regression, the Brains step-3
+  suite (real API + Axon + Brains, metering included) passes
+  20/20 against this updated API.
+- Clean rebuild from scratch: zero warnings (-Wall -Wextra).
+- Not tested: a real Brains reporting embedding stage (that
+  reporter is the hybrid-retrieval step, not built yet), and
+  everything already listed under "Not tested" above.
+
+## Follow-up 2026-12-20: usagereport race fixed (the lock Dirk approved)
+
+- Found by the Brains step-4 suite, reproduced standalone:
+  two usagereport calls arriving together could ZERO the
+  maintainer's balance. Mechanism, pinned down in credits.c:
+  the debit transaction INSERTed the usagereports row first
+  and took the maintainer row lock (SELECT ... FOR UPDATE)
+  only after. The insert itself takes a foreign-key SHARE
+  lock on that same users row (fkusagereportsmaintainer), so
+  two concurrent reports deadlocked on the share-to-exclusive
+  upgrade. InnoDB killed one victim - and the victim's failed
+  balance read was IGNORED (balancetext stayed "0"), so it
+  went on in autocommit with a phantom balance of 0, charged
+  0, and wrote balancecredits = 0 back. Every later report
+  then saw 0. One reporter never triggers it; two metering
+  Brains processes do.
+- The fix (credits.c, usagereport path only; no schema
+  change): the whole debit is still one transaction, but the
+  maintainer row is locked FIRST - SELECT balancecredits ...
+  FOR UPDATE as the transaction's first statement, its
+  result now checked (a failed lock read aborts with 1500;
+  the balance is never guessed). Concurrent reports for one
+  maintainer queue on that lock instead of racing. The
+  idempotency insert sits inside the same locked
+  transaction, so two simultaneous reports with the same
+  requestid also resolve to exactly one debit; the schema's
+  UNIQUE KEY uqrequestid on usagereports.requestid already
+  existed and stays the backstop (no new index needed). The
+  balance write is one atomic in-place update inside the
+  transaction (balancecredits = balancecredits - <capped
+  debit>), never a value computed from an earlier read
+  written back. Every existing rule is unchanged: requestid
+  idempotency (duplicate acks with the original charge),
+  the 24-hour window, the capped never-negative debit, all
+  stages and prices as before.
+- Evidence (new tests/test_usagereport_concurrency.py,
+  stdlib only: real binary + real MariaDB, two clone
+  reporters released in barrier-synchronised pairs):
+  BEFORE the fix - balance zeroed by pair 2 of 80: final
+  balance 0 instead of 840, 155 of 160 ledger rows with
+  credits = 0 / balanceafter = 0, only 5 real credits
+  debited (2/8 checks). AFTER the fix - 8/8: all 160 paired
+  reports charged exactly 1 credit, reported balances
+  999..840 each exactly once, final balance exactly 840,
+  ledger complete with distinct balanceafter 840..999, no
+  zero-credit rows; 20 simultaneous same-requestid pairs
+  debited exactly once each (840 -> 820, 20 ledger rows).
+- Regression: tests/test_api.py 15/15 and the Brains step-3
+  suite 20/20 against the fixed binary; clean rebuild,
+  zero warnings (-Wall -Wextra).
+
+## Follow-up 2026-12-20: `presona` renamed to `persona` (Dirk's decision)
+
+- Dirk decided 2026-12-20 that the PHP-era misspelling may be
+  corrected: EgoLink was never really in use, so NO backward
+  compatibility is needed - he prefers logical over compatible.
+  The JSON-RPC method `presona` is now `persona`; there is no
+  alias, and a call to `presona` answers method-not-found
+  (-32601) like any unknown method.
+- Renamed in this tree: the dispatch entry in jsonrpc.c, the
+  handler USER_PRESONA -> USER_PERSONA (user.c/user.h), the
+  1404 message ("persona not found"), the header comments and
+  the README method list. The handler itself is unchanged: it
+  still resolves a clone name of the Api-Token's maintainer to
+  {owner, name, role, voice} and still accepts and ignores
+  `invars`. Earlier entries in this log keep the old spelling
+  where they record what was built at the time.
+- Same decision applied on the client side: EgoLink's
+  EgoLinkPresona.cs -> EgoLinkPersona.cs (class EgoLinkPersona
+  already read correctly), its call now sends `persona`;
+  `parrent_id` -> `parentid` in the legacy storage DTO (the
+  new API has no remote storage, so no server payload carries
+  the old field name), and EgoLinkSocketSteam.cs ->
+  EgoLinkSocketStream.cs (class EgoLinkSocketStream). The
+  design documents in ~/workspace/your_files were swept to
+  the new spelling in the same round.
+- Tests: tests/test_api.py gained three checks (persona
+  fetch returns the clone row, unknown name -> 1404, old
+  spelling -> -32601) and passes 18/18; the usagereport
+  concurrency suite still passes 8/8 and the Brains step-3
+  suite 20/20 against the renamed binary. Clean rebuild,
+  zero warnings (-Wall -Wextra).
