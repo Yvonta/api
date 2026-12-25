@@ -243,3 +243,31 @@ hybrid-retrieval step:
   concurrency suite still passes 8/8 and the Brains step-3
   suite 20/20 against the renamed binary. Clean rebuild,
   zero warnings (-Wall -Wextra).
+
+## Follow-up 2026-12-24: `mapget` JSON-RPC method (Subworlds step 3)
+
+- One new method on `/appapi/v2`, in the house patterns:
+  `mapget {worldid}` (optional `version`) returns
+  `{worldid, version, geometryhash, map}` — the world's
+  published map document parsed back into a JSON object
+  (`MAP_MAPGET` in src/map.c, registered in jsonrpc.c).
+  Until now the mapversions store was reachable only over
+  the REST resource; no JSON-RPC method could hand a map
+  to a client. Read access reuses map.c's own rule (the
+  session user or the Api-Token's maintainer with a role
+  in the world, or a public world). Codes: 1401 no token,
+  1001 no worldid, 1403 no access, 1404 no published map,
+  1500 stored map not valid JSON.
+- Why: the Subworlds client (step 3, "the world as data")
+  fetches the configured world's map at world entry and
+  builds its scene from the document's new `objects`
+  array; the Axon geometry in the same document is
+  untouched. The seed family-home map lives in the client
+  tree (`subworlds/seed/`), not in this API.
+- Tests: the existing suite still passes 18/18. A live
+  smoke run against a real database published the seed
+  map through the API's own canonical form and read it
+  back with mapget: full document returned (geometry +
+  14 objects), token-only read OK for the owner's token,
+  and 1404/1401/1403/1001 verified on the four refusal
+  shapes. Clean build, zero warnings (-Wall -Wextra).

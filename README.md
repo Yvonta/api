@@ -69,7 +69,10 @@ or balance), `clonecreate`, `cloneupdate`, `clonelist`,
 `worldget`, `worldlist`, `worlddelete`, `worldmemberadd`,
 `worldmemberremove`, `worldmemberlist`, `usagereport`
 (idempotent on `requestid`, 24-hour late window, balance never
-negative), `purchasecreate`, `purchaselist`, `ledgerlist`.
+negative), `purchasecreate`, `purchaselist`, `ledgerlist`,
+`mapget` (a world's published map as JSON for clients — the
+Subworlds client's step 3; same read rule as the REST map
+below, `1404` when the world has no published map).
 
 REST: the map of a world is a resource with an ETag —
 `GET /v1/worlds/{id}/map`, `GET .../map/geometry`

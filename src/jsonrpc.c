@@ -123,6 +123,7 @@ char *JSONRPC_HANDLE(JSONRPC *v, const char *body, const char *apitoken,
     else if (strcmp(method, "worldmemberadd") == 0) { module = v->world; handler = (HANDLER)WORLD_WORLDMEMBERADD; }
     else if (strcmp(method, "worldmemberremove") == 0) { module = v->world; handler = (HANDLER)WORLD_WORLDMEMBERREMOVE; }
     else if (strcmp(method, "worldmemberlist") == 0) { module = v->world; handler = (HANDLER)WORLD_WORLDMEMBERLIST; }
+    else if (strcmp(method, "mapget") == 0) { module = v->map; handler = (HANDLER)MAP_MAPGET; }
     else if (strcmp(method, "usagereport") == 0) { module = v->credits; handler = (HANDLER)CREDITS_USAGEREPORT; }
     else if (strcmp(method, "purchasecreate") == 0) { module = v->credits; handler = (HANDLER)CREDITS_PURCHASECREATE; }
     else if (strcmp(method, "purchaselist") == 0) { module = v->credits; handler = (HANDLER)CREDITS_PURCHASELIST; }

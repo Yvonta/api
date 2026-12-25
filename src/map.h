@@ -15,6 +15,14 @@
  * an Api-Token (Axon service token) or a member session; writes
  * take a login session of the owner or an editor member, and
  * every write lands in the `log` table.
+ *
+ * One JSON-RPC read joins them (decided 2026-12-24: map and
+ * object access runs as JSON-RPC methods on /appapi/v2):
+ * MAP_MAPGET below hands a client the world's current
+ * published map document - the geometry above plus the
+ * `objects` array of §3A of the Afterlife design (placements
+ * and JavaScript scripts of the smart objects) - in the
+ * {code, message, data} envelope every other method uses.
  */
 
 #include "config.h"
@@ -45,6 +53,14 @@ typedef struct {
 
 MAP *MAP_CREATE(DATABASE *db, CONFIG *config, UTIL *util, WORLD *world);
 void MAP_DESTROY(MAP *v);
+
+/* JSON-RPC mapget (params: worldid, optional version):
+ * the world's latest published map document (or the asked
+ * non-draft version) as data.map, with data.worldid,
+ * data.version and data.geometryhash beside it. Same read
+ * access as the REST reads; 1404 when the world has no
+ * published map. */
+int MAP_MAPGET(MAP *v, TOKENAUTH *auth, cJSON *params, cJSON **data, char *message, int message_size);
 
 void MAP_GETMETA(MAP *v, MAPREQUEST *request);
 void MAP_GETGEOMETRY(MAP *v, MAPREQUEST *request);

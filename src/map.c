@@ -618,6 +618,90 @@ void MAP_GETGEOMETRY(MAP *v, MAPREQUEST *request)
     DATABASE_RELEASE(v->db, conn);
 }
 
+/* ------------------------------------------------------------------ */
+/* JSON-RPC read (decided 2026-12-24)                                 */
+/* ------------------------------------------------------------------ */
+
+static long long pll(cJSON *params, const char *name, long long fallback)
+{
+    cJSON *item = cJSON_GetObjectItemCaseSensitive(params, name);
+    if (!item) return fallback;
+    if (cJSON_IsNumber(item)) return (long long)item->valuedouble;
+    if (cJSON_IsString(item)) return strtoll(item->valuestring, NULL, 10);
+    return fallback;
+}
+
+static int fail(char *message, int message_size, int code, const char *text)
+{
+    snprintf(message, (size_t)message_size, "%s", text);
+    return code;
+}
+
+/* mapget: the Subworlds client (and later the web client)
+ * fetches the world's current map this way - the published
+ * geometry document whole, including its `objects` array
+ * (Afterlife design 3A: placements and scripts live in the
+ * map). Read access is the REST reads' rule, reused through
+ * may_read: a session user with a role, the Api-Token's
+ * maintainer with a role, or a public world. */
+int MAP_MAPGET(MAP *v, TOKENAUTH *auth, cJSON *params, cJSON **data, char *message, int message_size)
+{
+    if (auth->apitokenid == 0) return fail(message, message_size, 1401, "missing or invalid Api-Token");
+    long long worldid = pll(params, "worldid", 0);
+    if (worldid <= 0) return fail(message, message_size, 1001, "worldid required");
+    long long version = pll(params, "version", 0);
+
+    MAPREQUEST request;
+    memset(&request, 0, sizeof(request));
+    request.auth = auth;
+    request.worldid = worldid;
+    if (!may_read(v, &request)) return fail(message, message_size, 1403, "no access to this world");
+
+    MYSQL *conn = DATABASE_ACQUIRE(v->db);
+    char worldtext[32];
+    char versiontext[32];
+    snprintf(worldtext, sizeof(worldtext), "%lld", worldid);
+    snprintf(versiontext, sizeof(versiontext), "%lld", version);
+    DATABASE_ROWS *rows = NULL;
+    if (version > 0)
+    {
+        const char *selectparams[2] = {worldtext, versiontext};
+        rows = DATABASE_SELECT(v->db, conn,
+            "SELECT version, geometry, HEX(geometryhash) FROM mapversions "
+            "WHERE worldid = ? AND version = ? AND status != 'draft'",
+            2, selectparams, NULL);
+    }
+    else
+    {
+        const char *selectparams[1] = {worldtext};
+        rows = DATABASE_SELECT(v->db, conn,
+            "SELECT version, geometry, HEX(geometryhash) FROM mapversions "
+            "WHERE worldid = ? AND status = 'published' ORDER BY version DESC LIMIT 1",
+            1, selectparams, NULL);
+    }
+    DATABASE_RELEASE(v->db, conn);
+    if (!rows || rows->rows == 0)
+    {
+        if (rows) DATABASE_ROWSFREE(v->db, rows);
+        return fail(message, message_size, 1404, "no published map for this world");
+    }
+    long long foundversion = strtoll(rows->cells[0][0] ? rows->cells[0][0] : "0", NULL, 10);
+    const char *geometrytext = rows->cells[0][1] ? rows->cells[0][1] : "";
+    char hashbuf[80] = "";
+    snprintf(hashbuf, sizeof(hashbuf), "%s", rows->cells[0][2] ? rows->cells[0][2] : "");
+    lower_inplace(hashbuf);
+    const char *hash = hashbuf;
+    cJSON *geometry = cJSON_Parse(geometrytext);
+    DATABASE_ROWSFREE(v->db, rows);
+    if (!geometry) return fail(message, message_size, 1500, "stored map is not valid JSON");
+    *data = cJSON_CreateObject();
+    cJSON_AddNumberToObject(*data, "worldid", (double)worldid);
+    cJSON_AddNumberToObject(*data, "version", (double)foundversion);
+    cJSON_AddStringToObject(*data, "geometryhash", hash);
+    cJSON_AddItemToObject(*data, "map", geometry);
+    return 0;
+}
+
 void MAP_GETDRAFT(MAP *v, MAPREQUEST *request)
 {
     if (!require_token(request)) return;
