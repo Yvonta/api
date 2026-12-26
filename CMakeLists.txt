@@ -38,7 +38,7 @@ add_executable(yvontaapi
 target_include_directories(yvontaapi PRIVATE src ${MARIADB_INCLUDE_DIR} ${CJSON_INCLUDE_DIR})
 target_link_libraries(yvontaapi PRIVATE
     ${MARIADB_LIB} ${MICROHTTPD_LIB} ${CJSON_LIB} ${CURL_LIB}
-    ${CRYPTO_LIB} ${ARGON2_LIB} pthread m)
+    ${CRYPTO_LIB} ${ARGON2_LIB} pthread m z)
 target_compile_options(yvontaapi PRIVATE -g -Wall -Wextra)
 
 install(TARGETS yvontaapi RUNTIME DESTINATION bin)
