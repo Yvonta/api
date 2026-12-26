@@ -310,3 +310,26 @@ hybrid-retrieval step:
   Real callers (Axon) resolve without a login session, so
   nothing hits it today; the test resolves on a throwaway
   client, the way Axon does.
+
+## 2026-12-26 - Dirk's static-libcurl link fix restored
+Dirk had fixed the static-libcurl link failure himself
+(commits "zlib" + "http2" in Yvonta/api: SSL_LIB and
+NGHTTP2_LIB finds, nghttp2 + ssl + z on the link line);
+the spawn-step commit of this tree overwrote it, which
+is why a fresh clone failed to link on his machine today
+("undefined reference to symbol 'inflateEnd'"). His
+version is restored verbatim (state of his commit
+edff92e) rather than replaced by the pkg-config pattern
+the Subworlds client uses: his hand-named dependency
+list is what his machine's /usr/local static curl needs.
+Also adopted from his repo: LICENSE, build.sh and his
+.gitignore (with this tree's *.conf protection lines
+kept). His repo's src/commons.* and src/linkedlist.*
+were NOT adopted: nothing in his repo references them
+and his CMakeLists does not compile them.
+  One adaptation was needed: his NGHTTP2_LIB find has no
+  REQUIRED, so on a machine without the nghttp2 dev
+  library the variable stays NOTFOUND and putting it on
+  the link line is a hard CMake error (hit on the build
+  VM). It is now linked only when found; on Dirk's
+  machine, where it is found, the link line is unchanged.
