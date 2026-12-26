@@ -11,8 +11,10 @@ find_library(MARIADB_LIB NAMES mariadb mariadbclient REQUIRED)
 find_library(MICROHTTPD_LIB NAMES microhttpd REQUIRED)
 find_library(CJSON_LIB NAMES cjson REQUIRED)
 find_library(CURL_LIB NAMES curl REQUIRED)
+find_library(SSL_LIB NAMES ssl REQUIRED)
 find_library(CRYPTO_LIB NAMES crypto REQUIRED)
 find_library(ARGON2_LIB NAMES argon2 REQUIRED)
+find_library(NGHTTP2_LIB NAMES nghttp2)
 
 find_path(MARIADB_INCLUDE_DIR mysql.h
     PATHS /usr/include/mariadb /usr/local/include/mariadb /usr/include/mysql /usr/include)
@@ -38,7 +40,7 @@ add_executable(yvontaapi
 target_include_directories(yvontaapi PRIVATE src ${MARIADB_INCLUDE_DIR} ${CJSON_INCLUDE_DIR})
 target_link_libraries(yvontaapi PRIVATE
     ${MARIADB_LIB} ${MICROHTTPD_LIB} ${CJSON_LIB} ${CURL_LIB}
-    ${CRYPTO_LIB} ${ARGON2_LIB} pthread m z)
+    ${NGHTTP2_LIB} ${SSL_LIB} ${CRYPTO_LIB} ${ARGON2_LIB} pthread m z)
 target_compile_options(yvontaapi PRIVATE -g -Wall -Wextra)
 
 install(TARGETS yvontaapi RUNTIME DESTINATION bin)
