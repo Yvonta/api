@@ -547,7 +547,13 @@ int TOKEN_USERRESOLVE(TOKEN *v, TOKENAUTH *auth, cJSON *params, cJSON **data, ch
     cJSON_AddBoolToObject(*data, "canspeak", canspeak);
     cJSON_AddBoolToObject(*data, "canmove", canmove);
 
-    /* default spawn from the published map, when there is one */
+    /* spawn from the published map, when there is one. A clone
+     * first takes a spawn of kind "clone" whose key is his own
+     * name (a place of his own in this world), then the plain
+     * "clone" spawn, then "default". Anyone else gets "default",
+     * exactly as before. A key that matches nothing falls back
+     * silently, so a renamed clone never breaks his login
+     * (spawn per clone, decided 2026-12-26). */
     cJSON *spawn = NULL;
     if (geometry)
     {
@@ -555,23 +561,40 @@ int TOKEN_USERRESOLVE(TOKEN *v, TOKENAUTH *auth, cJSON *params, cJSON **data, ch
         if (geo)
         {
             cJSON *spawns = cJSON_GetObjectItemCaseSensitive(geo, "spawns");
+            int isclone = strcmp(typecopy, "clone") == 0;
+            cJSON *keyed = NULL;
+            cJSON *bykind = NULL;
+            cJSON *fallback = NULL;
             cJSON *entry = NULL;
             cJSON_ArrayForEach(entry, spawns)
             {
                 const char *kind = NULL;
                 cJSON *kinditem = cJSON_GetObjectItemCaseSensitive(entry, "kind");
                 if (kinditem && cJSON_IsString(kinditem)) kind = kinditem->valuestring;
-                if (kind && strcmp(kind, "default") == 0)
+                if (!kind) continue;
+                if (isclone && strcmp(kind, "clone") == 0)
                 {
-                    spawn = cJSON_CreateObject();
-                    const char *axes[4] = {"x", "y", "z", "heading"};
-                    for (int i = 0; i < 4; i++)
+                    if (!bykind) bykind = entry;
+                    if (!keyed)
                     {
-                        cJSON *axis = cJSON_GetObjectItemCaseSensitive(entry, axes[i]);
-                        cJSON_AddNumberToObject(spawn, axes[i],
-                            axis && cJSON_IsNumber(axis) ? axis->valuedouble : 0.0);
+                        cJSON *keyitem = cJSON_GetObjectItemCaseSensitive(entry, "key");
+                        if (keyitem && cJSON_IsString(keyitem) &&
+                            strcmp(keyitem->valuestring, namecopy) == 0)
+                            keyed = entry;
                     }
-                    break;
+                }
+                if (!fallback && strcmp(kind, "default") == 0) fallback = entry;
+            }
+            cJSON *chosen = keyed ? keyed : (bykind ? bykind : fallback);
+            if (chosen)
+            {
+                spawn = cJSON_CreateObject();
+                const char *axes[4] = {"x", "y", "z", "heading"};
+                for (int i = 0; i < 4; i++)
+                {
+                    cJSON *axis = cJSON_GetObjectItemCaseSensitive(chosen, axes[i]);
+                    cJSON_AddNumberToObject(spawn, axes[i],
+                        axis && cJSON_IsNumber(axis) ? axis->valuedouble : 0.0);
                 }
             }
             cJSON_Delete(geo);

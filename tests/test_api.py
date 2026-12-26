@@ -21,6 +21,9 @@ persona clone fetch (renamed from the PHP-era 'presona' on
 Phase 2
 restarts the API without a price.embedding line and proves
 the default is free (0) while the report is still recorded.
+Phase 3 covers the userresolve spawn choice (spawn per clone,
+2026-12-26): a keyed "clone" spawn beats the plain "clone"
+spawn, which beats "default"; humans keep "default".
 
     python3 tests/test_api.py
 
@@ -305,6 +308,92 @@ def main():
         report("the free embedding report was really recorded (duplicate on resend)",
                r.get("code") == 0 and d.get("duplicate") is True
                and d.get("creditscharged") == 0, f"{r}")
+    finally:
+        server.terminate()
+        server.wait()
+
+    # ---------------- phase 3: userresolve spawn choice ----------------
+    # Spawn per clone (2026-12-26): a clone first takes a spawn of
+    # kind "clone" whose key is his own name, then the plain
+    # "clone" spawn, then "default". Humans keep "default".
+    conf = write_conf([])
+    server = start_server(conf)
+    try:
+        api = Api(apikey)
+        api.call("login", {"email": email, "password": password})
+        worldid = int(api.call("worldcreate",
+                               {"name": "Spawn Wereld"})["world"]["id"])
+
+        geometry = json.dumps({
+            "bounds": {"min": [-50, 0, -50], "max": [50, 50, 50]},
+            "floors": [{"key": "ground"}],
+            "rooms": [], "walls": [], "doors": [],
+            "spawns": [
+                {"kind": "default", "x": 1, "y": 0, "z": 1},
+                {"kind": "visitor", "x": 9, "y": 0, "z": 9},
+                {"kind": "clone", "x": 2, "y": 0, "z": 2},
+                {"kind": "clone", "key": "Spawn Kloon", "x": 3, "y": 0, "z": 3},
+                {"kind": "clone", "key": "Iemand Anders", "x": 4, "y": 0, "z": 4},
+            ],
+        })
+        app_sql(
+            "INSERT INTO mapversions (worldid, version, status, geometry,"
+            " geometryhash, draftrevision, createdby, publishedat) VALUES"
+            f" ({worldid}, 1, 'published', '{geometry}',"
+            f" UNHEX(SHA2('{geometry}', 256)), 1, {maintainerid}, NOW());")
+        app_sql(f"UPDATE users SET worldid = {worldid} WHERE id = {cloneid};")
+
+        def spawnof(token):
+            # userresolve is called the way Axon calls it: with the
+            # Api-Token and the userid, no login session. (Its reply
+            # carries the connection-scoped sessionid, which the
+            # JSON-RPC layer sets as a cookie - a cookie-storing
+            # caller would lose its login session, so resolve on a
+            # throwaway client and keep the maintainer session.)
+            data = Api(apikey).call("userresolve", {"userid": token})
+            s = data.get("spawn") or {}
+            return (s.get("x"), s.get("y"), s.get("z"))
+
+        report("clone without a keyed spawn gets the plain clone spawn",
+               spawnof(clonetoken) == (2, 0, 2), f"{spawnof(clonetoken)}")
+
+        keyedid = int(api.call("clonecreate",
+                               {"name": "Spawn Kloon"})["clone"]["id"])
+        keyedtoken = api.call("useridissue", {"targetid": keyedid})["userid"]
+        app_sql(f"UPDATE users SET worldid = {worldid} WHERE id = {keyedid};")
+        report("clone with a keyed spawn gets his own place",
+               spawnof(keyedtoken) == (3, 0, 3), f"{spawnof(keyedtoken)}")
+
+        app_sql(f"UPDATE users SET name = 'Nieuwe Naam' WHERE id = {keyedid};")
+        report("renamed clone falls back silently to the clone spawn",
+               spawnof(keyedtoken) == (2, 0, 2), f"{spawnof(keyedtoken)}")
+
+        humanemail = f"spawn-human-{stamp}@example.com"
+        api.call("register", {"email": humanemail, "password": password,
+                              "name": "Mens Bezoeker"})
+        humanid = int(app_sql("SELECT id FROM users WHERE email = "
+                              f"'{humanemail}';").splitlines()[1])
+        humanapi = Api(apikey)
+        humanapi.call("login", {"email": humanemail, "password": password})
+        humantoken = humanapi.call("useridissue",
+                                   {"targetid": humanid})["userid"]
+        app_sql(f"UPDATE users SET worldid = {worldid} WHERE id = {humanid};")
+        report("human still gets the default spawn, as before",
+               spawnof(humantoken) == (1, 0, 1), f"{spawnof(humantoken)}")
+
+        geometry2 = json.dumps({
+            "bounds": {"min": [-50, 0, -50], "max": [50, 50, 50]},
+            "floors": [{"key": "ground"}],
+            "rooms": [], "walls": [], "doors": [],
+            "spawns": [{"kind": "default", "x": 5, "y": 0, "z": 5}],
+        })
+        app_sql(
+            "INSERT INTO mapversions (worldid, version, status, geometry,"
+            " geometryhash, draftrevision, createdby, publishedat) VALUES"
+            f" ({worldid}, 2, 'published', '{geometry2}',"
+            f" UNHEX(SHA2('{geometry2}', 256)), 1, {maintainerid}, NOW());")
+        report("clone on a map without a clone spawn falls back to default",
+               spawnof(clonetoken) == (5, 0, 5), f"{spawnof(clonetoken)}")
     finally:
         server.terminate()
         server.wait()

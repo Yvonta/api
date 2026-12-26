@@ -271,3 +271,42 @@ hybrid-retrieval step:
   14 objects), token-only read OK for the owner's token,
   and 1404/1401/1403/1001 verified on the four refusal
   shapes. Clean build, zero warnings (-Wall -Wextra).
+
+## Follow-up 2026-12-26: spawn per clone in `userresolve`
+
+- `TOKEN_USERRESOLVE` (src/token.c) no longer hands every
+  participant the map's `default` spawn. The choice is now:
+  a clone first takes a spawn of kind `clone` whose `key`
+  equals his own name (a place of his own in the world,
+  written in the map by the world designer), then the plain
+  `clone` spawn, then `default`. Anyone else gets `default`,
+  exactly as before. A key that matches nothing falls back
+  silently, so a renamed clone never breaks his login.
+- No schema change, no new field, no Axon change (verified
+  in the Axon sources: `REALITY_SPAWN` trusts the resolve
+  spawn outright, and its map parser already reads a
+  per-spawn `key`), no client change. Accepted behaviour
+  change: clones now land on the existing `clone` spawn
+  instead of on top of the visitor at `default`.
+- Why: the live-ISO kiosk world (New York) wants Brandon
+  Cole and Stefan Brandt standing ~68 m apart so their
+  conversations do not overlap; the map carries the two
+  keyed spawns, the API only had to choose by name.
+- Tests: tests/test_api.py phase 3 pins the order (keyed
+  clone spawn wins; unkeyed clone -> clone spawn; renamed
+  clone -> clone spawn; human -> default; clone on a map
+  without a clone spawn -> default). Suite 23/23 on the
+  normal build and on an ASan/UBSan build (no sanitizer
+  reports); usagereport concurrency suite still 8/8.
+  Clean build, zero warnings (-Wall -Wextra). The updated
+  New York map itself also passed this API's own REST
+  draft -> publish validation, and resolves against it
+  end-to-end (Brandon -44,0,-2; Stefan 22,0,-18).
+- One pre-existing quirk noticed while testing (not
+  changed): userresolve's reply carries the
+  connection-scoped `sessionid`, which the JSON-RPC layer
+  sets as the session cookie - a cookie-storing caller
+  that resolves mid-session overwrites its login session.
+  Real callers (Axon) resolve without a login session, so
+  nothing hits it today; the test resolves on a throwaway
+  client, the way Axon does.
